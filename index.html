@@ -1,0 +1,373 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Extrator PRO V3 - Imagens Inteiras</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+    <style>
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+            background-color: #121212;
+            color: #ffffff;
+            margin: 0;
+            padding: 20px;
+            text-align: center;
+        }
+        .container {
+            background-color: #1e1e1e;
+            padding: 20px;
+            border-radius: 12px;
+            box-shadow: 0 4px 10px rgba(0,0,0,0.5);
+            max-width: 900px;
+            margin: 0 auto;
+        }
+        h2 { font-size: 22px; color: #ff4757; margin-top: 0; }
+        p { font-size: 14px; color: #b2bec3; margin-bottom: 25px; }
+        
+        .btn-upload {
+            background-color: #2f3542;
+            border: 2px dashed #ff4757;
+            padding: 25px 15px;
+            border-radius: 10px;
+            display: block;
+            margin-bottom: 20px;
+            font-size: 16px;
+            font-weight: bold;
+            cursor: pointer;
+            transition: 0.3s;
+        }
+        .btn-upload:hover { background-color: #3f4a5c; }
+        input[type="file"] { display: none; }
+        
+        .btn-acao {
+            background-color: #ff4757;
+            color: white;
+            border: none;
+            padding: 15px;
+            font-size: 18px;
+            font-weight: bold;
+            border-radius: 8px;
+            width: 100%;
+            margin-bottom: 20px;
+            cursor: pointer;
+        }
+        
+        .btn-zip {
+            background-color: #2ed573;
+            color: #ffffff;
+            border: none;
+            padding: 20px;
+            font-size: 18px;
+            font-weight: bold;
+            border-radius: 8px;
+            width: 100%;
+            margin-top: 20px;
+            box-shadow: 0 4px 15px rgba(46, 213, 115, 0.4);
+            cursor: pointer;
+        }
+
+        #status { font-size: 15px; color: #ffa502; margin-bottom: 15px; display: none; font-weight: bold; }
+        
+        .painel-container {
+            background-color: #2f3542;
+            padding: 10px;
+            border-radius: 8px;
+            margin-bottom: 20px;
+        }
+        .img-preview {
+            max-width: 100%;
+            border-radius: 4px;
+            display: block;
+            margin-bottom: 10px;
+            margin-left: auto;
+            margin-right: auto;
+        }
+        .btn-baixar {
+            background-color: #1e90ff;
+            color: white;
+            border: none;
+            padding: 12px;
+            border-radius: 6px;
+            width: 100%;
+            font-size: 16px;
+            font-weight: bold;
+            text-decoration: none;
+            display: inline-block;
+            box-sizing: border-box;
+            cursor: pointer;
+        }
+    </style>
+</head>
+<body>
+
+    <div class="container">
+        <h2>✂️ Extrator Inteligente PRO V3</h2>
+        <p>Não corta mais cenas de ação ao meio. Remove balões flutuantes e aceita fundo de qualquer cor.</p>
+        
+        <label class="btn-upload" id="labelUpload">
+            📸 Clique para escolher as imagens
+            <input type="file" id="imagemInput" accept="image/*" multiple>
+        </label>
+
+        <button class="btn-acao" id="btnProcessar" style="display:none;">Cortar Imagens</button>
+
+        <div id="status">Processando imagens...</div>
+        
+        <button class="btn-zip" id="btnBaixarZip" style="display:none;">📦 Baixar Tudo em .ZIP</button>
+
+        <div id="resultados"></div>
+    </div>
+
+    <canvas id="canvasOculto" style="display:none;"></canvas>
+
+    <script>
+        const imagemInput = document.getElementById('imagemInput');
+        const labelUpload = document.getElementById('labelUpload');
+        const btnProcessar = document.getElementById('btnProcessar');
+        const btnBaixarZip = document.getElementById('btnBaixarZip');
+        const statusText = document.getElementById('status');
+        const resultadosDiv = document.getElementById('resultados');
+        const canvas = document.getElementById('canvasOculto');
+        const ctx = canvas.getContext('2d');
+        
+        let arquivosSelecionados = [];
+        let indiceArquivoAtual = 0;
+        let contadorGlobalPaineis = 1;
+        let listaImagensParaZip = [];
+
+        imagemInput.addEventListener('change', function(e) {
+            arquivosSelecionados = Array.from(e.target.files);
+            if (arquivosSelecionados.length > 0) {
+                labelUpload.innerHTML = `✅ ${arquivosSelecionados.length} imagem(ns) selecionada(s)`;
+                labelUpload.style.borderColor = "#2ed573";
+                
+                btnProcessar.style.display = "block";
+                btnBaixarZip.style.display = "none";
+                resultadosDiv.innerHTML = "";
+                listaImagensParaZip = [];
+                contadorGlobalPaineis = 1;
+            }
+        });
+
+        btnProcessar.addEventListener('click', function() {
+            btnProcessar.style.display = "none";
+            btnBaixarZip.style.display = "none";
+            statusText.style.display = "block";
+            indiceArquivoAtual = 0;
+            resultadosDiv.innerHTML = "";
+            
+            processarProximoArquivo();
+        });
+
+        function processarProximoArquivo() {
+            if (indiceArquivoAtual >= arquivosSelecionados.length) {
+                statusText.innerText = `✅ Fim! ${contadorGlobalPaineis - 1} painéis cortados no total.`;
+                statusText.style.color = "#2ed573";
+                btnProcessar.style.display = "block";
+                btnProcessar.innerText = "Cortar Novas Imagens";
+                
+                if (listaImagensParaZip.length > 0) {
+                    btnBaixarZip.style.display = "block";
+                }
+                return;
+            }
+
+            let file = arquivosSelecionados[indiceArquivoAtual];
+            statusText.innerText = `Analisando arte da imagem ${indiceArquivoAtual + 1} de ${arquivosSelecionados.length}...`;
+            statusText.style.color = "#ffa502";
+
+            const reader = new FileReader();
+            reader.onload = function(event) {
+                let img = new Image();
+                img.onload = function() {
+                    extrairPaineisDaImagem(img);
+                    indiceArquivoAtual++;
+                    // No PC isso roda quase instantâneo, mas o timeout evita travar a aba
+                    setTimeout(processarProximoArquivo, 50);
+                }
+                img.src = event.target.result;
+            }
+            reader.readAsDataURL(file);
+        }
+
+        function extrairPaineisDaImagem(imagemOriginal) {
+            canvas.width = imagemOriginal.width;
+            canvas.height = imagemOriginal.height;
+            ctx.drawImage(imagemOriginal, 0, 0);
+
+            const imageData = ctx.getImageData(0, 0, canvas.width, canvas.height);
+            const data = imageData.data;
+            const largura = canvas.width;
+            const altura = canvas.height;
+
+            let noPainel = false;
+            let inicioPainel = 0;
+            let paineis = [];
+            
+            let arrayMinX = [];
+            let arrayMaxX = [];
+            
+            // A NOVA MÁGICA: O Sensor de Espessura
+            let espessuraVazia = 0;
+            const ESPESSURA_MINIMA_CORTE = 25; // Exige 25 pixels de altura de "vácuo" para decidir cortar
+
+            for (let y = 0; y < altura; y++) {
+                let idxEsq = (y * largura + 5) * 4;
+                let idxDir = (y * largura + largura - 5) * 4;
+                
+                let bgEsq = { r: data[idxEsq], g: data[idxEsq+1], b: data[idxEsq+2] };
+                let bgDir = { r: data[idxDir], g: data[idxDir+1], b: data[idxDir+2] };
+
+                let pixelsArte = 0;
+                let min_x = largura;
+                let max_x = 0;
+
+                for (let x = 0; x < largura; x += 5) {
+                    let index = (y * largura + x) * 4;
+                    let r = data[index]; let g = data[index + 1]; let b = data[index + 2];
+
+                    let ehBranco = (r > 240 && g > 240 && b > 240);
+                    let ehPreto = (r < 25 && g < 25 && b < 25);
+                    let ehBgEsq = Math.abs(r - bgEsq.r) < 15 && Math.abs(g - bgEsq.g) < 15 && Math.abs(b - bgEsq.b) < 15;
+                    let ehBgDir = Math.abs(r - bgDir.r) < 15 && Math.abs(g - bgDir.g) < 15 && Math.abs(b - bgDir.b) < 15;
+
+                    if (!ehBranco && !ehPreto && !ehBgEsq && !ehBgDir) {
+                        pixelsArte++; 
+                        if (x < min_x) min_x = x;
+                        if (x > max_x) max_x = x;
+                    }
+                }
+
+                let amostras = Math.floor(largura / 5);
+                
+                // Reduzi a exigência para 10%. Se tiver o mínimo de arte na linha, ele segura a imagem.
+                let linhaEhPainel = (pixelsArte / amostras) > 0.10;
+
+                if (linhaEhPainel) {
+                    if (!noPainel) {
+                        // Começando um painel novo
+                        noPainel = true;
+                        inicioPainel = y;
+                        arrayMinX = [];
+                        arrayMaxX = [];
+                        espessuraVazia = 0;
+                    } else if (espessuraVazia > 0) {
+                        // ALARME FALSO! Achou umas linhas pretas, mas o desenho voltou.
+                        // Era só uma sombra ou efeito da aura. Zera a espessura e continua a arte.
+                        espessuraVazia = 0;
+                    }
+                    
+                    if (min_x <= max_x) {
+                        arrayMinX.push(min_x);
+                        arrayMaxX.push(max_x);
+                    }
+                } else {
+                    // É uma linha de fundo vazio
+                    if (noPainel) {
+                        espessuraVazia++;
+                        
+                        // SÓ CORTA se o espaço vazio for grosso de verdade
+                        if (espessuraVazia >= ESPESSURA_MINIMA_CORTE) {
+                            noPainel = false;
+                            let yFim = y - espessuraVazia; // Retira a faixa vazia da imagem
+                            if (yFim - inicioPainel > 150) { 
+                                processarEAdicionarPainel(inicioPainel, yFim, arrayMinX, arrayMaxX, largura, paineis);
+                            }
+                            espessuraVazia = 0;
+                        }
+                    }
+                }
+            }
+
+            // Pega a última imagem se bater no fundo
+            if (noPainel && altura - inicioPainel > 150) {
+                processarEAdicionarPainel(inicioPainel, altura - espessuraVazia, arrayMinX, arrayMaxX, largura, paineis);
+            }
+
+            mostrarResultadosNaTela(paineis, largura);
+        }
+
+        function processarEAdicionarPainel(yInicio, yFim, arrayMinX, arrayMaxX, larguraCanvas, arrayPaineis) {
+            arrayMinX.sort((a,b) => a-b);
+            arrayMaxX.sort((a,b) => a-b);
+
+            let true_left = 0;
+            if (arrayMinX.length > 0) {
+                true_left = arrayMinX[Math.floor(arrayMinX.length * 0.20)];
+            }
+
+            let true_right = larguraCanvas;
+            if (arrayMaxX.length > 0) {
+                true_right = arrayMaxX[Math.floor(arrayMaxX.length * 0.80)];
+            }
+
+            true_left = Math.max(0, true_left - 10);
+            true_right = Math.min(larguraCanvas, true_right + 10);
+
+            arrayPaineis.push({
+                y_inicio: yInicio,
+                y_fim: yFim,
+                x_inicio: true_left,
+                largura_crop: true_right - true_left
+            });
+        }
+
+        function mostrarResultadosNaTela(paineis, larguraCanvas) {
+            paineis.forEach((painel) => {
+                let canvasTemp = document.createElement('canvas');
+                canvasTemp.width = painel.largura_crop;
+                canvasTemp.height = painel.y_fim - painel.y_inicio;
+                let ctxTemp = canvasTemp.getContext('2d');
+                
+                ctxTemp.drawImage(canvas, 
+                    painel.x_inicio, painel.y_inicio, painel.largura_crop, canvasTemp.height, 
+                    0, 0, painel.largura_crop, canvasTemp.height 
+                );
+                
+                let dataUrl = canvasTemp.toDataURL("image/jpeg", 0.95);
+                let nomeArquivo = `arte_inteira_${contadorGlobalPaineis}.jpg`;
+                
+                listaImagensParaZip.push({
+                    nome: nomeArquivo,
+                    dadosBase64: dataUrl.split(',')[1] 
+                });
+                
+                let div = document.createElement('div');
+                div.className = 'painel-container';
+                div.innerHTML = `
+                    <p style="margin: 0 0 5px 0; color: #a4b0be; font-size: 12px;">Cena ${contadorGlobalPaineis}</p>
+                    <img src="${dataUrl}" class="img-preview">
+                    <a href="${dataUrl}" download="${nomeArquivo}" class="btn-baixar">⬇️ Salvar Sozinha</a>
+                `;
+                resultadosDiv.appendChild(div);
+                
+                contadorGlobalPaineis++;
+            });
+        }
+
+        btnBaixarZip.addEventListener('click', function() {
+            statusText.innerText = "Empacotando cenas... Aguarde um instante!";
+            statusText.style.color = "#ffa502";
+            
+            let zip = new JSZip();
+            
+            listaImagensParaZip.forEach(imagem => {
+                zip.file(imagem.nome, imagem.dadosBase64, {base64: true});
+            });
+
+            zip.generateAsync({type:"blob"}).then(function(content) {
+                let link = document.createElement('a');
+                link.href = URL.createObjectURL(content);
+                link.download = "Paineis_Inteiros_Corrigidos.zip";
+                document.body.appendChild(link);
+                link.click();
+                document.body.removeChild(link);
+                
+                statusText.innerText = "✅ Arquivo .ZIP baixado com sucesso!";
+                statusText.style.color = "#2ed573";
+            });
+        });
+    </script>
+</body>
+</html>
