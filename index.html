@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-    <title>Extrator PRO V3 - Imagens Inteiras</title>
+    <title>Extrator PRO V5 - Qualidade Extrema</title>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
     <style>
         body {
@@ -23,7 +23,7 @@
             margin: 0 auto;
         }
         h2 { font-size: 22px; color: #ff4757; margin-top: 0; }
-        p { font-size: 14px; color: #b2bec3; margin-bottom: 25px; }
+        p { font-size: 14px; color: #b2bec3; margin-bottom: 20px; }
         
         .btn-upload {
             background-color: #2f3542;
@@ -31,7 +31,7 @@
             padding: 25px 15px;
             border-radius: 10px;
             display: block;
-            margin-bottom: 20px;
+            margin-bottom: 15px;
             font-size: 16px;
             font-weight: bold;
             cursor: pointer;
@@ -39,7 +39,53 @@
         }
         .btn-upload:hover { background-color: #3f4a5c; }
         input[type="file"] { display: none; }
+
+        .opcoes-container {
+            background-color: #2f3542;
+            padding: 15px;
+            border-radius: 8px;
+            margin-bottom: 20px;
+            text-align: left;
+            display: flex;
+            flex-direction: column;
+            gap: 15px;
+            width: 100%;
+            box-sizing: border-box;
+        }
+        .checkbox-label {
+            display: flex;
+            align-items: center;
+            font-size: 15px;
+            cursor: pointer;
+            color: #2ed573;
+            font-weight: bold;
+        }
+        .checkbox-label input {
+            margin-right: 10px;
+            width: 18px;
+            height: 18px;
+            cursor: pointer;
+        }
         
+        .select-qualidade {
+            background-color: #1e1e1e;
+            color: white;
+            border: 1px solid #57606f;
+            padding: 8px;
+            border-radius: 5px;
+            font-size: 14px;
+            font-weight: bold;
+            cursor: pointer;
+            margin-left: 10px;
+        }
+
+        .config-linha {
+            display: flex;
+            align-items: center;
+            color: #7bed9f;
+            font-weight: bold;
+        }
+
         .btn-acao {
             background-color: #ff4757;
             color: white;
@@ -51,7 +97,9 @@
             width: 100%;
             margin-bottom: 20px;
             cursor: pointer;
+            transition: 0.3s;
         }
+        .btn-acao:hover { background-color: #ff6b81; }
         
         .btn-zip {
             background-color: #2ed573;
@@ -65,7 +113,9 @@
             margin-top: 20px;
             box-shadow: 0 4px 15px rgba(46, 213, 115, 0.4);
             cursor: pointer;
+            transition: 0.3s;
         }
+        .btn-zip:hover { background-color: #7bed9f; }
 
         #status { font-size: 15px; color: #ffa502; margin-bottom: 15px; display: none; font-weight: bold; }
         
@@ -96,21 +146,39 @@
             display: inline-block;
             box-sizing: border-box;
             cursor: pointer;
+            transition: 0.3s;
         }
+        .btn-baixar:hover { background-color: #70a1ff; }
     </style>
 </head>
 <body>
 
     <div class="container">
-        <h2>✂️ Extrator Inteligente PRO V3</h2>
-        <p>Não corta mais cenas de ação ao meio. Remove balões flutuantes e aceita fundo de qualquer cor.</p>
+        <h2>✂️ Extrator Inteligente PRO V5 (Alta Qualidade)</h2>
+        <p>Extração avançada com Upscaling e filtro de Suavização HD.</p>
         
         <label class="btn-upload" id="labelUpload">
             📸 Clique para escolher as imagens
             <input type="file" id="imagemInput" accept="image/*" multiple>
         </label>
 
-        <button class="btn-acao" id="btnProcessar" style="display:none;">Cortar Imagens</button>
+        <div class="opcoes-container">
+            <label class="checkbox-label">
+                <input type="checkbox" id="checkAprimorar">
+                ✨ Aprimorar Cores e Contraste (Deixa a arte mais viva)
+            </label>
+            
+            <div class="config-linha">
+                🔍 Upscale (Aumento de Resolução): 
+                <select id="escalaQualidade" class="select-qualidade">
+                    <option value="1">Original (1x)</option>
+                    <option value="2" selected>Alta Definição (2x)</option>
+                    <option value="3">Ultra HD (3x)</option>
+                </select>
+            </div>
+        </div>
+
+        <button class="btn-acao" id="btnProcessar" style="display:none;">Cortar Imagens (Qualidade Máxima)</button>
 
         <div id="status">Processando imagens...</div>
         
@@ -129,7 +197,9 @@
         const statusText = document.getElementById('status');
         const resultadosDiv = document.getElementById('resultados');
         const canvas = document.getElementById('canvasOculto');
-        const ctx = canvas.getContext('2d');
+        const ctx = canvas.getContext('2d', { willReadFrequently: true }); // Otimização de leitura
+        const checkAprimorar = document.getElementById('checkAprimorar');
+        const escalaQualidade = document.getElementById('escalaQualidade');
         
         let arquivosSelecionados = [];
         let indiceArquivoAtual = 0;
@@ -162,7 +232,7 @@
 
         function processarProximoArquivo() {
             if (indiceArquivoAtual >= arquivosSelecionados.length) {
-                statusText.innerText = `✅ Fim! ${contadorGlobalPaineis - 1} painéis cortados no total.`;
+                statusText.innerText = `✅ Fim! ${contadorGlobalPaineis - 1} painéis cortados com Sucesso.`;
                 statusText.style.color = "#2ed573";
                 btnProcessar.style.display = "block";
                 btnProcessar.innerText = "Cortar Novas Imagens";
@@ -183,7 +253,6 @@
                 img.onload = function() {
                     extrairPaineisDaImagem(img);
                     indiceArquivoAtual++;
-                    // No PC isso roda quase instantâneo, mas o timeout evita travar a aba
                     setTimeout(processarProximoArquivo, 50);
                 }
                 img.src = event.target.result;
@@ -191,9 +260,12 @@
             reader.readAsDataURL(file);
         }
 
+        // MOTOR DE CORTE
         function extrairPaineisDaImagem(imagemOriginal) {
             canvas.width = imagemOriginal.width;
             canvas.height = imagemOriginal.height;
+            
+            ctx.filter = 'none';
             ctx.drawImage(imagemOriginal, 0, 0);
 
             const imageData = ctx.getImageData(0, 0, canvas.width, canvas.height);
@@ -207,19 +279,14 @@
             
             let arrayMinX = [];
             let arrayMaxX = [];
-            
-            // A NOVA MÁGICA: O Sensor de Espessura
             let espessuraVazia = 0;
-            const ESPESSURA_MINIMA_CORTE = 25; // Exige 25 pixels de altura de "vácuo" para decidir cortar
+            const ESPESSURA_MINIMA_CORTE = 15; 
 
             for (let y = 0; y < altura; y++) {
-                let idxEsq = (y * largura + 5) * 4;
-                let idxDir = (y * largura + largura - 5) * 4;
+                let brancos = 0;
+                let pretos = 0;
+                let amostras = 0;
                 
-                let bgEsq = { r: data[idxEsq], g: data[idxEsq+1], b: data[idxEsq+2] };
-                let bgDir = { r: data[idxDir], g: data[idxDir+1], b: data[idxDir+2] };
-
-                let pixelsArte = 0;
                 let min_x = largura;
                 let max_x = 0;
 
@@ -228,34 +295,34 @@
                     let r = data[index]; let g = data[index + 1]; let b = data[index + 2];
 
                     let ehBranco = (r > 240 && g > 240 && b > 240);
-                    let ehPreto = (r < 25 && g < 25 && b < 25);
-                    let ehBgEsq = Math.abs(r - bgEsq.r) < 15 && Math.abs(g - bgEsq.g) < 15 && Math.abs(b - bgEsq.b) < 15;
-                    let ehBgDir = Math.abs(r - bgDir.r) < 15 && Math.abs(g - bgDir.g) < 15 && Math.abs(b - bgDir.b) < 15;
+                    let ehPreto = (r < 22 && g < 22 && b < 22); 
 
-                    if (!ehBranco && !ehPreto && !ehBgEsq && !ehBgDir) {
-                        pixelsArte++; 
+                    if (ehBranco) {
+                        brancos++;
+                    } else if (ehPreto) {
+                        pretos++;
+                    } else {
                         if (x < min_x) min_x = x;
                         if (x > max_x) max_x = x;
                     }
+                    amostras++;
                 }
 
-                let amostras = Math.floor(largura / 5);
-                
-                // Reduzi a exigência para 10%. Se tiver o mínimo de arte na linha, ele segura a imagem.
-                let linhaEhPainel = (pixelsArte / amostras) > 0.10;
+                let taxaBranco = brancos / amostras;
+                let taxaPreto = pretos / amostras;
+
+                let linhaEhVazia = (taxaBranco > 0.96) || (taxaPreto > 0.96);
+                let linhaEhPainel = !linhaEhVazia;
 
                 if (linhaEhPainel) {
                     if (!noPainel) {
-                        // Começando um painel novo
                         noPainel = true;
                         inicioPainel = y;
                         arrayMinX = [];
                         arrayMaxX = [];
                         espessuraVazia = 0;
                     } else if (espessuraVazia > 0) {
-                        // ALARME FALSO! Achou umas linhas pretas, mas o desenho voltou.
-                        // Era só uma sombra ou efeito da aura. Zera a espessura e continua a arte.
-                        espessuraVazia = 0;
+                        espessuraVazia = 0; 
                     }
                     
                     if (min_x <= max_x) {
@@ -263,15 +330,13 @@
                         arrayMaxX.push(max_x);
                     }
                 } else {
-                    // É uma linha de fundo vazio
                     if (noPainel) {
                         espessuraVazia++;
-                        
-                        // SÓ CORTA se o espaço vazio for grosso de verdade
                         if (espessuraVazia >= ESPESSURA_MINIMA_CORTE) {
                             noPainel = false;
-                            let yFim = y - espessuraVazia; // Retira a faixa vazia da imagem
-                            if (yFim - inicioPainel > 150) { 
+                            let yFim = y - espessuraVazia; 
+                            
+                            if (yFim - inicioPainel > 100) { 
                                 processarEAdicionarPainel(inicioPainel, yFim, arrayMinX, arrayMaxX, largura, paineis);
                             }
                             espessuraVazia = 0;
@@ -280,30 +345,26 @@
                 }
             }
 
-            // Pega a última imagem se bater no fundo
-            if (noPainel && altura - inicioPainel > 150) {
+            if (noPainel && altura - inicioPainel > 100) {
                 processarEAdicionarPainel(inicioPainel, altura - espessuraVazia, arrayMinX, arrayMaxX, largura, paineis);
             }
 
-            mostrarResultadosNaTela(paineis, largura);
+            mostrarResultadosNaTela(paineis, largura, imagemOriginal);
         }
 
         function processarEAdicionarPainel(yInicio, yFim, arrayMinX, arrayMaxX, larguraCanvas, arrayPaineis) {
-            arrayMinX.sort((a,b) => a-b);
-            arrayMaxX.sort((a,b) => a-b);
-
             let true_left = 0;
-            if (arrayMinX.length > 0) {
-                true_left = arrayMinX[Math.floor(arrayMinX.length * 0.20)];
-            }
-
             let true_right = larguraCanvas;
-            if (arrayMaxX.length > 0) {
-                true_right = arrayMaxX[Math.floor(arrayMaxX.length * 0.80)];
+            
+            if (arrayMinX.length > 0 && arrayMaxX.length > 0) {
+                arrayMinX.sort((a,b) => a-b);
+                arrayMaxX.sort((a,b) => a-b);
+                true_left = arrayMinX[Math.floor(arrayMinX.length * 0.02)];
+                true_right = arrayMaxX[Math.floor(arrayMaxX.length * 0.98)];
             }
 
-            true_left = Math.max(0, true_left - 10);
-            true_right = Math.min(larguraCanvas, true_right + 10);
+            true_left = Math.max(0, true_left - 15);
+            true_right = Math.min(larguraCanvas, true_right + 15);
 
             arrayPaineis.push({
                 y_inicio: yInicio,
@@ -313,20 +374,39 @@
             });
         }
 
-        function mostrarResultadosNaTela(paineis, larguraCanvas) {
+        // NOVO RENDERIZADOR DE ALTA QUALIDADE
+        function mostrarResultadosNaTela(paineis, larguraCanvas, imagemOriginal) {
+            
+            let multiplicadorScale = parseInt(escalaQualidade.value) || 1;
+
             paineis.forEach((painel) => {
                 let canvasTemp = document.createElement('canvas');
-                canvasTemp.width = painel.largura_crop;
-                canvasTemp.height = painel.y_fim - painel.y_inicio;
+                
+                let larguraFinal = painel.largura_crop * multiplicadorScale;
+                let alturaFinal = (painel.y_fim - painel.y_inicio) * multiplicadorScale;
+
+                canvasTemp.width = larguraFinal;
+                canvasTemp.height = alturaFinal;
                 let ctxTemp = canvasTemp.getContext('2d');
                 
-                ctxTemp.drawImage(canvas, 
-                    painel.x_inicio, painel.y_inicio, painel.largura_crop, canvasTemp.height, 
-                    0, 0, painel.largura_crop, canvasTemp.height 
+                // Ativa a suavização de alta qualidade do HTML5 Canvas
+                ctxTemp.imageSmoothingEnabled = true;
+                ctxTemp.imageSmoothingQuality = 'high';
+                
+                if (checkAprimorar.checked) {
+                    ctxTemp.filter = 'contrast(1.15) saturate(1.15)';
+                } else {
+                    ctxTemp.filter = 'none';
+                }
+
+                // Desenha a imagem aplicando o upscale (aumento de resolução)
+                ctxTemp.drawImage(imagemOriginal, 
+                    painel.x_inicio, painel.y_inicio, painel.largura_crop, (painel.y_fim - painel.y_inicio), // Área original
+                    0, 0, larguraFinal, alturaFinal // Área redimensionada com qualidade
                 );
                 
-                let dataUrl = canvasTemp.toDataURL("image/jpeg", 0.95);
-                let nomeArquivo = `arte_inteira_${contadorGlobalPaineis}.jpg`;
+                let dataUrl = canvasTemp.toDataURL("image/png");
+                let nomeArquivo = `arte_max_${contadorGlobalPaineis}.png`;
                 
                 listaImagensParaZip.push({
                     nome: nomeArquivo,
@@ -336,7 +416,7 @@
                 let div = document.createElement('div');
                 div.className = 'painel-container';
                 div.innerHTML = `
-                    <p style="margin: 0 0 5px 0; color: #a4b0be; font-size: 12px;">Cena ${contadorGlobalPaineis}</p>
+                    <p style="margin: 0 0 5px 0; color: #a4b0be; font-size: 12px;">Cena ${contadorGlobalPaineis} (PNG HD - Escala ${multiplicadorScale}x)</p>
                     <img src="${dataUrl}" class="img-preview">
                     <a href="${dataUrl}" download="${nomeArquivo}" class="btn-baixar">⬇️ Salvar Sozinha</a>
                 `;
@@ -347,7 +427,7 @@
         }
 
         btnBaixarZip.addEventListener('click', function() {
-            statusText.innerText = "Empacotando cenas... Aguarde um instante!";
+            statusText.innerText = "Empacotando cenas em alta qualidade... Aguarde um instante!";
             statusText.style.color = "#ffa502";
             
             let zip = new JSZip();
@@ -359,10 +439,13 @@
             zip.generateAsync({type:"blob"}).then(function(content) {
                 let link = document.createElement('a');
                 link.href = URL.createObjectURL(content);
-                link.download = "Paineis_Inteiros_Corrigidos.zip";
+                link.download = "Paineis_Qualidade_Maxima.zip";
                 document.body.appendChild(link);
                 link.click();
                 document.body.removeChild(link);
+                
+                // Libera a memória do navegador após o download (Correção de Vazamento)
+                setTimeout(() => URL.revokeObjectURL(link.href), 2000);
                 
                 statusText.innerText = "✅ Arquivo .ZIP baixado com sucesso!";
                 statusText.style.color = "#2ed573";
