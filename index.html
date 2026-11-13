@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-    <title>Extrator PRO V5 - Qualidade Extrema</title>
+    <title>Extrator PRO V7 - Eliminação Total de Balões</title>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
     <style>
         body {
@@ -82,8 +82,16 @@
         .config-linha {
             display: flex;
             align-items: center;
+            flex-wrap: wrap;
+            gap: 10px;
             color: #7bed9f;
             font-weight: bold;
+            font-size: 14px;
+        }
+
+        input[type="range"] {
+            accent-color: #ff4757;
+            cursor: pointer;
         }
 
         .btn-acao {
@@ -154,8 +162,8 @@
 <body>
 
     <div class="container">
-        <h2>✂️ Extrator Inteligente PRO V5 (Alta Qualidade)</h2>
-        <p>Extração avançada com Upscaling e filtro de Suavização HD.</p>
+        <h2>✂️ Extrator Inteligente PRO V7 (Sem Balões)</h2>
+        <p>Deleta balões isolados e fatia balões que saem para fora da arte.</p>
         
         <label class="btn-upload" id="labelUpload">
             📸 Clique para escolher as imagens
@@ -167,6 +175,11 @@
                 <input type="checkbox" id="checkAprimorar">
                 ✨ Aprimorar Cores e Contraste (Deixa a arte mais viva)
             </label>
+
+            <label class="checkbox-label" style="color: #70a1ff;">
+                <input type="checkbox" id="checkDescartarBaloes" checked>
+                🚫 Deletar automaticamente balões flutuantes isolados
+            </label>
             
             <div class="config-linha">
                 🔍 Upscale (Aumento de Resolução): 
@@ -175,6 +188,12 @@
                     <option value="2" selected>Alta Definição (2x)</option>
                     <option value="3">Ultra HD (3x)</option>
                 </select>
+            </div>
+
+            <div class="config-linha">
+                🎯 Força do Corte nas Bordas (Remove balões vazando): 
+                <input type="range" id="forcaCorte" min="30" max="80" value="55">
+                <span id="valorForca" style="color: #ffa502;">55% (Ideal)</span>
             </div>
         </div>
 
@@ -197,14 +216,23 @@
         const statusText = document.getElementById('status');
         const resultadosDiv = document.getElementById('resultados');
         const canvas = document.getElementById('canvasOculto');
-        const ctx = canvas.getContext('2d', { willReadFrequently: true }); // Otimização de leitura
+        const ctx = canvas.getContext('2d', { willReadFrequently: true });
         const checkAprimorar = document.getElementById('checkAprimorar');
+        const checkDescartarBaloes = document.getElementById('checkDescartarBaloes');
         const escalaQualidade = document.getElementById('escalaQualidade');
+        const forcaCorte = document.getElementById('forcaCorte');
+        const valorForca = document.getElementById('valorForca');
         
         let arquivosSelecionados = [];
         let indiceArquivoAtual = 0;
         let contadorGlobalPaineis = 1;
         let listaImagensParaZip = [];
+
+        forcaCorte.addEventListener('input', function() {
+            let val = this.value;
+            let desc = val == 55 ? "(Ideal)" : val < 55 ? "(Mais suave)" : "(Mais agressivo)";
+            valorForca.innerText = `${val}% ${desc}`;
+        });
 
         imagemInput.addEventListener('change', function(e) {
             arquivosSelecionados = Array.from(e.target.files);
@@ -226,13 +254,15 @@
             statusText.style.display = "block";
             indiceArquivoAtual = 0;
             resultadosDiv.innerHTML = "";
+            listaImagensParaZip = [];
+            contadorGlobalPaineis = 1;
             
             processarProximoArquivo();
         });
 
         function processarProximoArquivo() {
             if (indiceArquivoAtual >= arquivosSelecionados.length) {
-                statusText.innerText = `✅ Fim! ${contadorGlobalPaineis - 1} painéis cortados com Sucesso.`;
+                statusText.innerText = `✅ Fim! ${contadorGlobalPaineis - 1} cenas limpas cortadas com Sucesso.`;
                 statusText.style.color = "#2ed573";
                 btnProcessar.style.display = "block";
                 btnProcessar.innerText = "Cortar Novas Imagens";
@@ -260,7 +290,66 @@
             reader.readAsDataURL(file);
         }
 
-        // MOTOR DE CORTE
+        function detectarCorFundo(data, largura, altura) {
+            let brancos = 0;
+            let pretos = 0;
+
+            for (let y = 0; y < altura; y += 10) {
+                for (let x of [5, 15, largura - 15, largura - 5]) {
+                    if (x >= 0 && x < largura) {
+                        let idx = (y * largura + x) * 4;
+                        let r = data[idx], g = data[idx + 1], b = data[idx + 2];
+                        if (r > 235 && g > 235 && b > 235) brancos++;
+                        else if (r < 25 && g < 25 && b < 25) pretos++;
+                    }
+                }
+            }
+            return (pretos > brancos) ? 'preto' : 'branco';
+        }
+
+        function ehPixelDeFundo(r, g, b, corFundo) {
+            if (corFundo === 'branco') {
+                return (r > 235 && g > 235 && b > 235);
+            } else {
+                return (r < 25 && g < 25 && b < 25);
+            }
+        }
+
+        // Verifica se um bloco recortado é apenas um balão de fala flutuante (Branco + Preto puro sem arte colorida/sombreada)
+        function ehApenasBalaoFlutuante(data, larguraCanvas, xIni, xFim, yIni, yFim) {
+            let pixelsPretoOuBranco = 0;
+            let pixelsArteReal = 0;
+            let totalAmostras = 0;
+
+            for (let y = yIni; y < yFim; y += 3) {
+                for (let x = xIni; x < xFim; x += 3) {
+                    let idx = (y * larguraCanvas + x) * 4;
+                    let r = data[idx], g = data[idx + 1], b = data[idx + 2];
+
+                    // Diferença entre canais RGB (indica se tem cor ou se é escala de cinza)
+                    let saturacao = Math.max(r, g, b) - Math.min(r, g, b);
+                    let ehBrancoPuro = (r > 230 && g > 230 && b > 230);
+                    let ehPretoPuro = (r < 35 && g < 35 && b < 35);
+
+                    if (ehBrancoPuro || ehPretoPuro) {
+                        pixelsPretoOuBranco++;
+                    } else if (saturacao > 12 || (r >= 35 && r <= 230)) {
+                        // Tem cor ou tons médios de sombra/pele/cenário
+                        pixelsArteReal++;
+                    }
+                    totalAmostras++;
+                }
+            }
+
+            if (totalAmostras === 0) return true;
+
+            let proporcaoPB = pixelsPretoOuBranco / totalAmostras;
+            let proporcaoArte = pixelsArteReal / totalAmostras;
+
+            // Se mais de 84% da caixa for só branco e preto puro e tiver menos de 16% de arte real, é um balão isolado!
+            return (proporcaoPB > 0.84 && proporcaoArte < 0.16);
+        }
+
         function extrairPaineisDaImagem(imagemOriginal) {
             canvas.width = imagemOriginal.width;
             canvas.height = imagemOriginal.height;
@@ -273,71 +362,49 @@
             const largura = canvas.width;
             const altura = canvas.height;
 
+            const corFundo = detectarCorFundo(data, largura, altura);
+            const densidadeMinima = 0.18;
+
             let noPainel = false;
             let inicioPainel = 0;
             let paineis = [];
-            
-            let arrayMinX = [];
-            let arrayMaxX = [];
             let espessuraVazia = 0;
-            const ESPESSURA_MINIMA_CORTE = 15; 
+            const ESPESSURA_MINIMA_CORTE = 12;
 
             for (let y = 0; y < altura; y++) {
-                let brancos = 0;
-                let pretos = 0;
+                let pixelsArte = 0;
                 let amostras = 0;
-                
-                let min_x = largura;
-                let max_x = 0;
 
-                for (let x = 0; x < largura; x += 5) {
+                for (let x = 0; x < largura; x += 3) {
                     let index = (y * largura + x) * 4;
-                    let r = data[index]; let g = data[index + 1]; let b = data[index + 2];
+                    let r = data[index], g = data[index + 1], b = data[index + 2];
 
-                    let ehBranco = (r > 240 && g > 240 && b > 240);
-                    let ehPreto = (r < 22 && g < 22 && b < 22); 
-
-                    if (ehBranco) {
-                        brancos++;
-                    } else if (ehPreto) {
-                        pretos++;
-                    } else {
-                        if (x < min_x) min_x = x;
-                        if (x > max_x) max_x = x;
+                    if (!ehPixelDeFundo(r, g, b, corFundo)) {
+                        pixelsArte++;
                     }
                     amostras++;
                 }
 
-                let taxaBranco = brancos / amostras;
-                let taxaPreto = pretos / amostras;
-
-                let linhaEhVazia = (taxaBranco > 0.96) || (taxaPreto > 0.96);
-                let linhaEhPainel = !linhaEhVazia;
+                let densidadeLinha = pixelsArte / amostras;
+                let linhaEhPainel = (densidadeLinha >= densidadeMinima);
 
                 if (linhaEhPainel) {
                     if (!noPainel) {
                         noPainel = true;
                         inicioPainel = y;
-                        arrayMinX = [];
-                        arrayMaxX = [];
                         espessuraVazia = 0;
-                    } else if (espessuraVazia > 0) {
-                        espessuraVazia = 0; 
-                    }
-                    
-                    if (min_x <= max_x) {
-                        arrayMinX.push(min_x);
-                        arrayMaxX.push(max_x);
+                    } else {
+                        espessuraVazia = 0;
                     }
                 } else {
                     if (noPainel) {
                         espessuraVazia++;
                         if (espessuraVazia >= ESPESSURA_MINIMA_CORTE) {
                             noPainel = false;
-                            let yFim = y - espessuraVazia; 
+                            let yFim = y - espessuraVazia;
                             
-                            if (yFim - inicioPainel > 100) { 
-                                processarEAdicionarPainel(inicioPainel, yFim, arrayMinX, arrayMaxX, largura, paineis);
+                            if (yFim - inicioPainel > 80) {
+                                isolarRetanguloPrincipal(data, largura, inicioPainel, yFim, corFundo, paineis);
                             }
                             espessuraVazia = 0;
                         }
@@ -345,38 +412,139 @@
                 }
             }
 
-            if (noPainel && altura - inicioPainel > 100) {
-                processarEAdicionarPainel(inicioPainel, altura - espessuraVazia, arrayMinX, arrayMaxX, largura, paineis);
+            if (noPainel && altura - inicioPainel > 80) {
+                isolarRetanguloPrincipal(data, largura, inicioPainel, altura - espessuraVazia, corFundo, paineis);
             }
 
-            mostrarResultadosNaTela(paineis, largura, imagemOriginal);
+            mostrarResultadosNaTela(paineis, imagemOriginal);
         }
 
-        function processarEAdicionarPainel(yInicio, yFim, arrayMinX, arrayMaxX, larguraCanvas, arrayPaineis) {
-            let true_left = 0;
-            let true_right = larguraCanvas;
-            
-            if (arrayMinX.length > 0 && arrayMaxX.length > 0) {
-                arrayMinX.sort((a,b) => a-b);
-                arrayMaxX.sort((a,b) => a-b);
-                true_left = arrayMinX[Math.floor(arrayMinX.length * 0.02)];
-                true_right = arrayMaxX[Math.floor(arrayMaxX.length * 0.98)];
+        function isolarRetanguloPrincipal(data, larguraCanvas, yInicio, yFim, corFundo, arrayPaineis) {
+            let bordasEsquerda = [];
+            let bordasDireita = [];
+
+            for (let y = yInicio; y < yFim; y += 2) {
+                let maiorBlocoInicio = -1;
+                let maiorBlocoFim = -1;
+                let maiorLarguraBloco = 0;
+
+                let blocoAtualInicio = -1;
+                let buracoBranco = 0;
+                const TOLERANCIA_INTERNA = 15;
+
+                for (let x = 0; x < larguraCanvas; x++) {
+                    let idx = (y * larguraCanvas + x) * 4;
+                    let ehFundo = ehPixelDeFundo(data[idx], data[idx + 1], data[idx + 2], corFundo);
+
+                    if (!ehFundo) {
+                        if (blocoAtualInicio === -1) {
+                            blocoAtualInicio = x;
+                        }
+                        buracoBranco = 0;
+                    } else {
+                        if (blocoAtualInicio !== -1) {
+                            buracoBranco++;
+                            if (buracoBranco > TOLERANCIA_INTERNA) {
+                                let fimReal = x - buracoBranco;
+                                let larg = fimReal - blocoAtualInicio;
+                                if (larg > maiorLarguraBloco) {
+                                    maiorLarguraBloco = larg;
+                                    maiorBlocoInicio = blocoAtualInicio;
+                                    maiorBlocoFim = fimReal;
+                                }
+                                blocoAtualInicio = -1;
+                                buracoBranco = 0;
+                            }
+                        }
+                    }
+                }
+
+                if (blocoAtualInicio !== -1) {
+                    let fimReal = larguraCanvas - 1 - buracoBranco;
+                    let larg = fimReal - blocoAtualInicio;
+                    if (larg > maiorLarguraBloco) {
+                        maiorLarguraBloco = larg;
+                        maiorBlocoInicio = blocoAtualInicio;
+                        maiorBlocoFim = fimReal;
+                    }
+                }
+
+                if (maiorLarguraBloco > larguraCanvas * 0.25) {
+                    bordasEsquerda.push(maiorBlocoInicio);
+                    bordasDireita.push(maiorBlocoFim);
+                }
             }
 
-            true_left = Math.max(0, true_left - 15);
-            true_right = Math.min(larguraCanvas, true_right + 15);
+            if (bordasEsquerda.length === 0 || bordasDireita.length === 0) return;
 
-            arrayPaineis.push({
-                y_inicio: yInicio,
-                y_fim: yFim,
-                x_inicio: true_left,
-                largura_crop: true_right - true_left
-            });
+            bordasEsquerda.sort((a, b) => a - b);
+            bordasDireita.sort((a, b) => a - b);
+
+            let true_left = bordasEsquerda[Math.floor(bordasEsquerda.length * 0.50)];
+            let true_right = bordasDireita[Math.floor(bordasDireita.length * 0.50)];
+
+            // REFINAMENTO VERTICAL AGRESSIVO CONTRA BALÕES QUE VAZAM NO TOPO E BASE
+            let yInicioLimpo = yInicio;
+            let yFimLimpo = yFim;
+            let larguraQuadro = true_right - true_left;
+            let porcentagemExigida = (parseInt(forcaCorte.value) || 55) / 100;
+
+            // Varre de cima para baixo: só começa o corte quando a linha tiver preenchimento real (ignora balão no topo)
+            for (let y = yInicio; y < yFim; y++) {
+                let pixelsArte = 0;
+                let amostras = 0;
+                for (let x = true_left; x <= true_right; x += 2) {
+                    let idx = (y * larguraCanvas + x) * 4;
+                    let r = data[idx], g = data[idx + 1], b = data[idx + 2];
+                    if (!ehPixelDeFundo(r, g, b, corFundo)) {
+                        pixelsArte++;
+                    }
+                    amostras++;
+                }
+                if (amostras > 0 && (pixelsArte / amostras) >= porcentagemExigida) {
+                    yInicioLimpo = y;
+                    break;
+                }
+            }
+
+            // Varre de baixo para cima: corta fora qualquer balão que esteja pendurado na parte de baixo
+            for (let y = yFim - 1; y > yInicioLimpo; y--) {
+                let pixelsArte = 0;
+                let amostras = 0;
+                for (let x = true_left; x <= true_right; x += 2) {
+                    let idx = (y * larguraCanvas + x) * 4;
+                    let r = data[idx], g = data[idx + 1], b = data[idx + 2];
+                    if (!ehPixelDeFundo(r, g, b, corFundo)) {
+                        pixelsArte++;
+                    }
+                    amostras++;
+                }
+                if (amostras > 0 && (pixelsArte / amostras) >= porcentagemExigida) {
+                    yFimLimpo = y;
+                    break;
+                }
+            }
+
+            // Verifica se sobrou um quadro válido
+            if ((yFimLimpo - yInicioLimpo) > 80 && (true_right - true_left) > 80) {
+                
+                // Se a opção de deletar balões isolados estiver marcada, descarta caixas que só contêm texto/balão
+                if (checkDescartarBaloes.checked) {
+                    if (ehApenasBalaoFlutuante(data, larguraCanvas, true_left, true_right, yInicioLimpo, yFimLimpo)) {
+                        return; // Ignora e não adiciona este balão aos resultados!
+                    }
+                }
+
+                arrayPaineis.push({
+                    y_inicio: yInicioLimpo,
+                    y_fim: yFimLimpo,
+                    x_inicio: true_left,
+                    largura_crop: true_right - true_left
+                });
+            }
         }
 
-        // NOVO RENDERIZADOR DE ALTA QUALIDADE
-        function mostrarResultadosNaTela(paineis, larguraCanvas, imagemOriginal) {
-            
+        function mostrarResultadosNaTela(paineis, imagemOriginal) {
             let multiplicadorScale = parseInt(escalaQualidade.value) || 1;
 
             paineis.forEach((painel) => {
@@ -389,7 +557,6 @@
                 canvasTemp.height = alturaFinal;
                 let ctxTemp = canvasTemp.getContext('2d');
                 
-                // Ativa a suavização de alta qualidade do HTML5 Canvas
                 ctxTemp.imageSmoothingEnabled = true;
                 ctxTemp.imageSmoothingQuality = 'high';
                 
@@ -399,10 +566,9 @@
                     ctxTemp.filter = 'none';
                 }
 
-                // Desenha a imagem aplicando o upscale (aumento de resolução)
                 ctxTemp.drawImage(imagemOriginal, 
-                    painel.x_inicio, painel.y_inicio, painel.largura_crop, (painel.y_fim - painel.y_inicio), // Área original
-                    0, 0, larguraFinal, alturaFinal // Área redimensionada com qualidade
+                    painel.x_inicio, painel.y_inicio, painel.largura_crop, (painel.y_fim - painel.y_inicio),
+                    0, 0, larguraFinal, alturaFinal
                 );
                 
                 let dataUrl = canvasTemp.toDataURL("image/png");
@@ -444,7 +610,6 @@
                 link.click();
                 document.body.removeChild(link);
                 
-                // Libera a memória do navegador após o download (Correção de Vazamento)
                 setTimeout(() => URL.revokeObjectURL(link.href), 2000);
                 
                 statusText.innerText = "✅ Arquivo .ZIP baixado com sucesso!";
